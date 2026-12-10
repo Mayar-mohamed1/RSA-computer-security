@@ -90,7 +90,9 @@ function show(kind,title,label,text){
   $('msg').hidden=!isInput;$('out').hidden=isInput;$('cancel').hidden=!isInput;
   if(isInput){$('msg').value='';$('msg').focus();}else{$('out').textContent=text;$('ok').focus();}
 }
+let lastOk=0;
 function onOk(){
+  const now=Date.now();if(now-lastOk<300)return;lastOk=now;
   if(step==='input'){
     const t=$('msg').value;
     if(!t){$('err').textContent='Type a message first.';return;}
@@ -103,7 +105,7 @@ function onOk(){
 }
 function onCancel(){step='input';show('input','Input','Enter message to encrypt');}
 $('ok').onclick=onOk;$('cancel').onclick=onCancel;$('close').onclick=onCancel;
-$('msg').addEventListener('keydown',ev=>{if(ev.key==='Enter')onOk();});
+$('msg').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();onOk();}});
 
 setTimeout(()=>{genKeys();$('msg').focus();},20);
 </script>
