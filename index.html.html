@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RSA Encryption</title>
+<meta name="claude:search" content="A small RSA encryption tool styled like classic desktop dialog boxes. You type a message into an Input dialog, it is encrypted with a freshly generated RSA key, and Message dialogs show the encrypted number and the decrypted text. Similar to a Java JOptionPane demo.">
+<style>
+:root{--bg:#E8DFD0;--win:#F3EEE5;--text:#1A1919;--muted:#5a4a4f;--bar1:#1A1919;--bar2:#6E1E3B;--field:#6E1E3B;--fieldtext:#E8DFD0;--btn:#E8DFD0;--line:#6E1E3B;--accent:#6E1E3B;--err:#6E1E3B;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1A1919;--win:#252323;--text:#E8DFD0;--muted:#b8aca0;--bar1:#4a1428;--bar2:#6E1E3B;--field:#6E1E3B;--fieldtext:#E8DFD0;--btn:#1A1919;--line:#b8aca0;--accent:#E8DFD0;--err:#f0a3b8;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1A1919;--win:#252323;--text:#E8DFD0;--muted:#b8aca0;--bar1:#4a1428;--bar2:#6E1E3B;--field:#6E1E3B;--fieldtext:#E8DFD0;--btn:#1A1919;--line:#b8aca0;--accent:#E8DFD0;--err:#f0a3b8;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:15px/1.5 Tahoma,Verdana,"Segoe UI",sans-serif;display:flex;flex-direction:column;align-items:center;padding:32px 16px}
+h1{font-size:28px;margin:0 0 4px}
+p.sub{margin:0 0 28px;color:var(--muted);max-width:60ch;text-align:center}
+.win{width:min(440px,100%);background:var(--win);border:1px solid var(--bar2);border-radius:8px 8px 3px 3px;box-shadow:0 6px 20px rgba(0,0,0,.25);overflow:hidden}
+.bar{background:linear-gradient(90deg,var(--bar1),var(--bar2));color:#E8DFD0;font-weight:bold;padding:5px 8px;display:flex;justify-content:space-between;align-items:center}
+.x{width:22px;height:22px;border:1px solid #E8DFD0;border-radius:3px;background:#6E1E3B;color:#E8DFD0;font-weight:bold;cursor:pointer;line-height:1}
+.body{display:flex;gap:14px;padding:16px}
+.icon{flex:none;width:32px;height:32px;display:grid;place-items:center;font-weight:bold;font-size:18px}
+.q{background:#E8DFD0;border:1px solid #6E1E3B;color:#6E1E3B}
+.i{border-radius:50%;background:#E8DFD0;border:1px solid #6E1E3B;color:#6E1E3B;font-family:Georgia,serif}
+.content{flex:1;min-width:0}
+.label{font-weight:bold;margin-bottom:6px}
+input,.out{width:100%;box-sizing:border-box;background:var(--field);color:var(--fieldtext);border:1px solid #4a1428;padding:5px 8px;font:inherit}
+.out{max-height:140px;overflow:auto;word-break:break-all;white-space:pre-wrap}
+.btns{display:flex;justify-content:center;gap:10px;padding:0 16px 16px}
+button.b{min-width:76px;padding:4px 12px;background:var(--btn);color:var(--text);border:1px solid var(--line);border-radius:3px;font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px dotted var(--accent);outline-offset:2px}
+.err{color:var(--err);margin-top:6px;min-height:1.2em;font-size:13px}
+details{margin-top:28px;width:min(440px,100%);color:var(--muted);font-size:13px}
+details .out{background:transparent;color:var(--text);border-color:var(--line);margin-top:4px}
+</style>
+</head>
+<body>
+<h1>RSA Encryption</h1>
+<p class="sub">Type a message, encrypt it with RSA, then see it decrypted.</p>
+
+<div class="win" id="dlg" role="dialog" aria-labelledby="ttl">
+  <div class="bar"><span id="ttl">Input</span><button class="x" id="close" aria-label="Close">×</button></div>
+  <div class="body">
+    <div class="icon q" id="ico">?</div>
+    <div class="content">
+      <div class="label" id="lbl">Enter message to encrypt</div>
+      <input id="msg" autocomplete="off">
+      <div class="out" id="out" hidden></div>
+      <div class="err" id="err"></div>
+    </div>
+  </div>
+  <div class="btns"><button class="b" id="ok">OK</button><button class="b" id="cancel">Cancel</button></div>
+</div>
+
+<details>
+  <summary>Show RSA key (n, e, d)</summary>
+  <div class="out" id="keys">Generating key…</div>
+</details>
+
+<script>
+// ---------- RSA math with BigInt ----------
+function randBig(bits){const b=new Uint8Array(bits/8);crypto.getRandomValues(b);b[0]|=0x80;b[b.length-1]|=1;
+  return BigInt('0x'+Array.from(b,x=>x.toString(16).padStart(2,'0')).join(''));}
+function modPow(b,e,m){let r=1n;b%=m;while(e>0n){if(e&1n)r=r*b%m;e>>=1n;b=b*b%m;}return r;}
+function modInv(a,m){let[o,r]=[a,m],[s,t]=[1n,0n];while(r){const q=o/r;[o,r]=[r,o-q*r];[s,t]=[t,s-q*t];}return(s%m+m)%m;}
+const SMALL=[3n,5n,7n,11n,13n,17n,19n,23n,29n,31n,37n,41n,43n,47n];
+function isPrime(n){for(const p of SMALL)if(n%p===0n)return n===p;
+  let d=n-1n,s=0;while(!(d&1n)){d>>=1n;s++;}
+  for(let k=0;k<20;k++){const a=2n+randBig(64)%(n-4n);let x=modPow(a,d,n);if(x===1n||x===n-1n)continue;
+    let comp=true;for(let i=1;i<s;i++){x=x*x%n;if(x===n-1n){comp=false;break;}}if(comp)return false;}
+  return true;}
+function genPrime(bits){for(;;){const p=randBig(bits);if(isPrime(p))return p;}}
+
+let n,e=65537n,d;
+function genKeys(){const p=genPrime(512),q=genPrime(512);n=p*q;const phi=(p-1n)*(q-1n);
+  while(phi%e===0n)e+=2n;d=modInv(e,phi);
+  document.getElementById('keys').textContent=`n = ${n}\n\ne = ${e}\n\nd = ${d}`;}
+const encrypt=m=>modPow(m,e,n), decrypt=c=>modPow(c,d,n);
+
+// text <-> number
+function textToBig(t){const b=new TextEncoder().encode(t);return BigInt('0x'+(Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')||'0'));}
+function bigToText(v){let h=v.toString(16);if(h.length%2)h='0'+h;const b=new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));return new TextDecoder().decode(b);}
+
+// ---------- GUI flow: Input -> Encrypted -> Decrypted ----------
+const $=id=>document.getElementById(id);
+let step='input',cipher=null;
+function show(kind,title,label,text){
+  $('ttl').textContent=title;$('lbl').textContent=label;$('err').textContent='';
+  const isInput=kind==='input';
+  $('ico').className='icon '+(isInput?'q':'i');$('ico').textContent=isInput?'?':'i';
+  $('msg').hidden=!isInput;$('out').hidden=isInput;$('cancel').hidden=!isInput;
+  if(isInput){$('msg').value='';$('msg').focus();}else{$('out').textContent=text;$('ok').focus();}
+}
+function onOk(){
+  if(step==='input'){
+    const t=$('msg').value;
+    if(!t){$('err').textContent='Type a message first.';return;}
+    const m=textToBig(t);
+    if(m>=n){$('err').textContent='Message is too long for this key. Use a shorter one.';return;}
+    cipher=encrypt(m);step='enc';show('msg','Message','Encrypted Data',cipher.toString());
+  }else if(step==='enc'){
+    step='dec';show('msg','Message','Decrypted Data',bigToText(decrypt(cipher)));
+  }else{step='input';show('input','Input','Enter message to encrypt');}
+}
+function onCancel(){step='input';show('input','Input','Enter message to encrypt');}
+$('ok').onclick=onOk;$('cancel').onclick=onCancel;$('close').onclick=onCancel;
+$('msg').addEventListener('keydown',ev=>{if(ev.key==='Enter')onOk();});
+
+setTimeout(()=>{genKeys();$('msg').focus();},20);
+</script>
+</body>
+</html>
